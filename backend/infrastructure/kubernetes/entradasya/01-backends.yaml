@@ -1,0 +1,755 @@
+# ============================================================================
+# 1. AUTH SERVICE (NestJS/Bun - Wolfi distroless :4001) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: auth
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: auth
+          image: {{DOCKERHUB_USER}}/entradasya-auth:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4001
+          env:
+            - name: PORT
+              value: "4001"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4001
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4001
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4001
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: auth
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: auth
+  ports:
+    - name: http
+      port: 4001
+      targetPort: 4001
+---
+# ============================================================================
+# 2. EVENTS SERVICE (Rust/Axum - distroless static :4002) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: events
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: events
+  template:
+    metadata:
+      labels:
+        app: events
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: events
+          image: {{DOCKERHUB_USER}}/entradasya-events:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4002
+          env:
+            - name: PORT
+              value: "4002"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4002
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4002
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4002
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: events
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: events
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: events
+  ports:
+    - name: http
+      port: 4002
+      targetPort: 4002
+---
+# ============================================================================
+# 3. ORDERS SERVICE (Go - distroless static :4003) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: orders
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: orders
+          image: {{DOCKERHUB_USER}}/entradasya-orders:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4003
+          env:
+            - name: PORT
+              value: "4003"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4003
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4003
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4003
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: orders
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: orders
+  ports:
+    - name: http
+      port: 4003
+      targetPort: 4003
+---
+# ============================================================================
+# 4. PAYMENTS SERVICE (Go - distroless static :4004) — ClusterIP (Interno)
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: payments
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments
+  template:
+    metadata:
+      labels:
+        app: payments
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: payments
+          image: {{DOCKERHUB_USER}}/entradasya-payments:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4004
+          env:
+            - name: PORT
+              value: "4004"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4004
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4004
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4004
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: payments
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: payments
+  ports:
+    - name: http
+      port: 4004
+      targetPort: 4004
+---
+# ============================================================================
+# 5. TICKETS SERVICE (Rust/Axum - distroless static :4005) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: tickets
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tickets
+  template:
+    metadata:
+      labels:
+        app: tickets
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tickets
+          image: {{DOCKERHUB_USER}}/entradasya-tickets:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4005
+          env:
+            - name: PORT
+              value: "4005"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4005
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4005
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4005
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tickets
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: tickets
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: tickets
+  ports:
+    - name: http
+      port: 4005
+      targetPort: 4005
+---
+# ============================================================================
+# 6. NOTIFICATIONS SERVICE (NestJS/Bun - Wolfi distroless :4006) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: notifications
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifications
+  template:
+    metadata:
+      labels:
+        app: notifications
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: notifications
+          image: {{DOCKERHUB_USER}}/entradasya-notifications:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4006
+          env:
+            - name: PORT
+              value: "4006"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4006
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4006
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4006
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: notifications
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: notifications
+  ports:
+    - name: http
+      port: 4006
+      targetPort: 4006
+---
+# ============================================================================
+# 7. CHECKIN SERVICE (Go - distroless static :4007) — ClusterIP
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkin
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: checkin
+    role: backend
+    tenant: "{{TENANT_SLUG}}"
+  annotations:
+    checkov.io/skip1: "CKV_K8S_43=Las imágenes se verifican criptográficamente con Cosign antes de aplicar el manifiesto"
+    checkov.io/skip2: "CKV_K8S_35=Los binarios distroless de EntradasYa consumen JWT_SECRET e INTERNAL_API_KEY desde variables de entorno"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkin
+  template:
+    metadata:
+      labels:
+        app: checkin
+        role: backend
+        tenant: "{{TENANT_SLUG}}"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checkin
+          image: {{DOCKERHUB_USER}}/entradasya-checkin:{{IMAGE_TAG}}
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4007
+          env:
+            - name: PORT
+              value: "4007"
+          envFrom:
+            - configMapRef:
+                name: entradasya-config
+            - secretRef:
+                name: entradasya-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 4007
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4007
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4007
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkin
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app: checkin
+    role: backend
+spec:
+  type: ClusterIP
+  selector:
+    app: checkin
+  ports:
+    - name: http
+      port: 4007
+      targetPort: 4007

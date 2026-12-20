@@ -1,0 +1,41 @@
+# ============================================================================
+# ARQUITECTURA DE SEGURIDAD "CAJA CERRADA" (NetworkPolicies por Namespace)
+# 1) Los 7 microservicios backend solo aceptan tráfico de Pods del mismo tenant
+# 2) El frontend/API Gateway (web) acepta tráfico HTTP :8080 desde el LoadBalancer
+# ============================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isolate-backends-same-tenant
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app.kubernetes.io/part-of: entradasya
+    tenant: "{{TENANT_SLUG}}"
+spec:
+  podSelector:
+    matchLabels:
+      role: backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-public-lb-to-web
+  namespace: tenant-{{TENANT_SLUG}}
+  labels:
+    app.kubernetes.io/part-of: entradasya
+    tenant: "{{TENANT_SLUG}}"
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
